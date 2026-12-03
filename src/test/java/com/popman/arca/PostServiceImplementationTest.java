@@ -83,14 +83,187 @@ class PostServiceImplementationTest {
             return saved;
         });
 
-        PostCreateResponse response = postService.createPostV1(request, 7L);
+        PostCreateResponse response = postService.createPostV1(request, 7L, false);
 
         ArgumentCaptor<Post> postCaptor = ArgumentCaptor.forClass(Post.class);
         verify(postRepository).save(postCaptor.capture());
         assertEquals(7L, postCaptor.getValue().getUserId());
+        assertEquals(false, postCaptor.getValue().isAnnouncement());
         assertEquals(42L, response.getId());
         assertEquals(12, response.getPostId());
         assertEquals(7L, response.getUserId());
+    }
+
+    @Test
+    void createRejectsNonAdminAnnouncementWithForbidden() {
+        PostRequest request = new PostRequest();
+        request.setDepartmentId(3L);
+        request.setTitle("Notice");
+        request.setContent("Announcement body");
+        request.setIsAnnouncement(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> postService.createPostV1(request, 7L, false));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(postRepository, never()).save(any());
+    }
+
+    @Test
+    void createAllowsAdminStandaloneAnnouncementWithAnnouncementTagOrNull() {
+        User admin = new User();
+        admin.setId(1L);
+        Department department = new Department();
+        department.setId(3L);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(departmentRepository.findById(3L)).thenReturn(Optional.of(department));
+        when(postIdentityRepository.saveAndFlush(any(PostIdentity.class))).thenAnswer(invocation -> {
+            PostIdentity identity = invocation.getArgument(0);
+            identity.setId(25);
+            return identity;
+        });
+        when(postRepository.save(any(Post.class))).thenAnswer(invocation -> {
+            Post saved = invocation.getArgument(0);
+            saved.setId(99L);
+            return saved;
+        });
+
+        for (String tag : new String[]{null, "", "ANNOUNCEMENT", "announcement"}) {
+            PostRequest request = new PostRequest();
+            request.setDepartmentId(3L);
+            request.setTitle("Notice");
+            request.setContent("Announcement body");
+            request.setIsAnnouncement(true);
+            request.setPostTag(tag);
+
+            PostCreateResponse response = postService.createPostV1(request, 1L, true);
+            assertEquals(99L, response.getId());
+        }
+
+        ArgumentCaptor<Post> captor = ArgumentCaptor.forClass(Post.class);
+        verify(postRepository, org.mockito.Mockito.times(4)).save(captor.capture());
+        for (Post saved : captor.getAllValues()) {
+            assertEquals(true, saved.isAnnouncement());
+            assertEquals(0, saved.getSubjects().size());
+        }
+        verify(subjectRepository, never()).findById(any());
+    }
+
+    @Test
+    void createAllowsAdminAnnouncementWithCourseSubject() {
+        User admin = new User();
+        admin.setId(1L);
+        Department department = new Department();
+        department.setId(3L);
+        Subject subject = new Subject();
+        subject.setId(5L);
+        subject.setName("CS 101");
+        subject.setListDepartments(java.util.List.of(department));
+
+        PostRequest request = new PostRequest();
+        request.setDepartmentId(3L);
+        request.setTitle("Exam Notice");
+        request.setContent("Exam moved to Friday");
+        request.setIsAnnouncement(true);
+        request.setPostTag("5");
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(departmentRepository.findById(3L)).thenReturn(Optional.of(department));
+        when(subjectRepository.findById(5L)).thenReturn(Optional.of(subject));
+        when(postIdentityRepository.saveAndFlush(any(PostIdentity.class))).thenAnswer(invocation -> {
+            PostIdentity identity = invocation.getArgument(0);
+            identity.setId(26);
+            return identity;
+        });
+        when(postRepository.save(any(Post.class))).thenAnswer(invocation -> {
+            Post saved = invocation.getArgument(0);
+            saved.setId(100L);
+            return saved;
+        });
+
+        postService.createPostV1(request, 1L, true);
+
+        ArgumentCaptor<Post> captor = ArgumentCaptor.forClass(Post.class);
+        verify(postRepository).save(captor.capture());
+        assertEquals(true, captor.getValue().isAnnouncement());
+        assertEquals(Set.of(subject), captor.getValue().getSubjects());
+    }
+
+    @Test
+    void createRejectsAnnouncementTagOnNonAnnouncementPost() {
+        User user = new User();
+        user.setId(7L);
+        Department department = new Department();
+        department.setId(3L);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(departmentRepository.findById(3L)).thenReturn(Optional.of(department));
+        when(postIdentityRepository.saveAndFlush(any(PostIdentity.class))).thenAnswer(invocation -> {
+            PostIdentity identity = invocation.getArgument(0);
+            identity.setId(27);
+            return identity;
+        });
+
+        PostRequest request = new PostRequest();
+        request.setDepartmentId(3L);
+        request.setTitle("Regular");
+        request.setContent("Regular body");
+        request.setPostTag("ANNOUNCEMENT");
+
+        assertThrows(IllegalArgumentException.class, () -> postService.createPostV1(request, 7L, false));
+        verify(postRepository, never()).save(any());
+    }
+
+    @Test
+    void updatePreservesAnnouncementFlagAndSupportsAnnouncementTag() {
+        Subject subject = new Subject();
+        subject.setId(2L);
+        Post current = approvedPost(4L, 1L);
+        current.setAnnouncement(true);
+        current.setSubjects(new HashSet<>(Set.of(subject)));
+
+        when(postRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(current));
+        when(postRepository.findMaxVersionByPostId(20)).thenReturn(1);
+        when(postRepository.save(any(Post.class))).thenAnswer(invocation -> {
+            Post saved = invocation.getArgument(0);
+            saved.setId(5L);
+            return saved;
+        });
+
+        PostUpdateRequest updateRequest = new PostUpdateRequest();
+        updateRequest.setPostTag("ANNOUNCEMENT");
+        postService.updatePostV1(updateRequest, 4L, 1L, true);
+
+        ArgumentCaptor<Post> captor = ArgumentCaptor.forClass(Post.class);
+        verify(postRepository).save(captor.capture());
+        assertEquals(true, captor.getValue().isAnnouncement());
+        assertEquals(0, captor.getValue().getSubjects().size());
+    }
+
+    @Test
+    void getPostMapsAnnouncementFlagAndStandalonePostTag() {
+        Post standalone = approvedPost(10L, 1L);
+        standalone.setAnnouncement(true);
+        standalone.setSubjects(new HashSet<>());
+        when(postRepository.findById(10L)).thenReturn(Optional.of(standalone));
+
+        var standaloneResponse = postService.getPostV1(10L, 1L, true);
+        assertEquals(true, standaloneResponse.getIsAnnouncement());
+        assertEquals("ANNOUNCEMENT", standaloneResponse.getPostTag());
+        assertEquals(0, standaloneResponse.getSubjects().size());
+
+        Subject subject = new Subject();
+        subject.setId(5L);
+        subject.setName("CS 101");
+        Post courseAnnouncement = approvedPost(11L, 1L);
+        courseAnnouncement.setAnnouncement(true);
+        courseAnnouncement.setSubjects(new HashSet<>(Set.of(subject)));
+        when(postRepository.findById(11L)).thenReturn(Optional.of(courseAnnouncement));
+
+        var courseResponse = postService.getPostV1(11L, 1L, true);
+        assertEquals(true, courseResponse.getIsAnnouncement());
+        assertEquals("CS 101", courseResponse.getPostTag());
+        assertEquals(1, courseResponse.getSubjects().size());
     }
 
     @Test

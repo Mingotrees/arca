@@ -78,9 +78,11 @@ public class PostController {
             @Parameter(schema = @Schema(allowableValues = {"newest", "oldest", "relevance", "vote_score"})) @RequestParam(required = false) String sort,
             @Parameter(description = "Admin only", schema = @Schema(allowableValues = {"APPROVED", "PENDING_APPROVAL", "REJECTED", "SUPERSEDED"}))
             @RequestParam(required = false) String status,
+            @Parameter(description = "Optional filter for announcement posts")
+            @RequestParam(name = "is_announcement", required = false) Boolean isAnnouncement,
             @AuthenticationPrincipal UserPrincipal principal) {
         var criteria = new PostSearchCriteria(q, subjectId, departmentId, authorId,
-                PostSearchCriteria.parseDate(from), PostSearchCriteria.parseDate(to), page, size, sort, status);
+                PostSearchCriteria.parseDate(from), PostSearchCriteria.parseDate(to), page, size, sort, status, isAnnouncement);
         return ResponseEntity.ok(postService.searchPostsV1(criteria, principal.isAdmin()));
     }
 
@@ -121,10 +123,12 @@ public class PostController {
     @PostMapping
     @ApiResponse(responseCode = "201", description = "Post created",
             content = @Content(schema = @Schema(implementation = PostCreateResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Only admins can create announcement posts",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiErrorResponse.class)))
     public ResponseEntity<PostCreateResponse> createPost(
             @Valid @RequestBody PostRequest newPost,
             @AuthenticationPrincipal UserPrincipal userPrincipal) {
-        PostCreateResponse response = postService.createPostV1(newPost, userPrincipal.getId());
+        PostCreateResponse response = postService.createPostV1(newPost, userPrincipal.getId(), isAdmin(userPrincipal));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

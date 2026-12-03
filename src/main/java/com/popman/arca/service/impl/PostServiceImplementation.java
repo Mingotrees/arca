@@ -150,7 +150,11 @@ public class PostServiceImplementation implements PostService {
 
     @Override
     @Transactional
-    public PostCreateResponse createPostV1(PostRequest request, Long actorId) {
+    public PostCreateResponse createPostV1(PostRequest request, Long actorId, boolean isAdmin) {
+        boolean announcement = Boolean.TRUE.equals(request.getIsAnnouncement());
+        if (announcement && !isAdmin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can create announcement posts");
+        }
         var links = linkValidator.validate(request.getLinks());
         String content = PostContentSanitizer.sanitizeForWrite(request.getContent(), true);
         userRepository.findById(actorId)
@@ -169,24 +173,14 @@ public class PostServiceImplementation implements PostService {
         post.setVersion(1);
         post.setDepartmentId(request.getDepartmentId());
         post.setIsLatestVersion(true);
+        post.setAnnouncement(announcement);
         post.setStatus("PENDING_APPROVAL");
         post.setUpdatedAt(LocalDateTime.now());
         post.setCreatedAt(LocalDateTime.now());
         links.forEach(post::addLink);
 
-        if(request.getPostTag() != null && !request.getPostTag().isEmpty()){
-            Subject subject = subjectRepository.findById(Long.parseLong(request.getPostTag()))
-                    .orElseThrow(() -> new NoSuchElementException("Subject not found with id: " + request.getPostTag()));
-            
-            boolean belongsToDepartment = subject.getListDepartments().stream()
-                    .anyMatch(dept -> dept.getId().equals(request.getDepartmentId()));
-            
-            if(!belongsToDepartment){
-                throw new IllegalArgumentException("Subject does not belong to the department id " + request.getDepartmentId());
-            }
-            Set<Subject> subjects = new HashSet<>();
-            subjects.add(subject);
-            post.setSubjects(subjects);
+        if (request.getPostTag() != null && !request.getPostTag().isBlank()) {
+            post.setSubjects(resolveSubjectsFromPostTag(request.getPostTag(), request.getDepartmentId(), announcement));
         }
         postRepository.save(post);
 
@@ -225,6 +219,7 @@ public class PostServiceImplementation implements PostService {
         newVersion.setUserId(currentPost.getUserId());
         newVersion.setDepartmentId(currentPost.getDepartmentId());
         newVersion.setIsLatestVersion(true);
+        newVersion.setAnnouncement(currentPost.isAnnouncement());
         newVersion.setCreatedAt(LocalDateTime.now());
         newVersion.setUpdatedAt(LocalDateTime.now());
         links.forEach(newVersion::addLink);
@@ -233,19 +228,9 @@ public class PostServiceImplementation implements PostService {
                     file.getFilePath(), file.getFileName(), null));
         }
 
-        if (updateRequest.getPostTag() != null && !updateRequest.getPostTag().isEmpty()) {
-            Subject subject = subjectRepository.findById(Long.parseLong(updateRequest.getPostTag()))
-                    .orElseThrow(() -> new NoSuchElementException("Subject not found with id: " + updateRequest.getPostTag()));
-            
-            boolean belongsToDepartment = subject.getListDepartments().stream()
-                    .anyMatch(dept -> dept.getId().equals(currentPost.getDepartmentId()));
-            
-            if(!belongsToDepartment){
-                throw new IllegalArgumentException("Subject does not belong to the department id " + currentPost.getDepartmentId());
-            }
-            Set<Subject> subjects = new HashSet<>();
-            subjects.add(subject);
-            newVersion.setSubjects(subjects);
+        if (updateRequest.getPostTag() != null && !updateRequest.getPostTag().isBlank()) {
+            newVersion.setSubjects(resolveSubjectsFromPostTag(
+                    updateRequest.getPostTag(), currentPost.getDepartmentId(), currentPost.isAnnouncement()));
         } else {
             newVersion.setSubjects(currentPost.getSubjects() == null
                     ? new HashSet<>()
@@ -399,6 +384,7 @@ public class PostServiceImplementation implements PostService {
         response.setContent(PostContentSanitizer.sanitize(post.getContent()));
         response.setStatus(post.getStatus());
         response.setIsLatestVersion(post.getIsLatestVersion());
+        response.setIsAnnouncement(post.isAnnouncement());
         response.setCreatedAt(post.getCreatedAt());
         response.setUpdatedAt(post.getUpdatedAt());
         response.setLinks(post.getLinks().stream().map(link -> new com.popman.arca.dto.v1.post.PostLinkResponse(
@@ -411,7 +397,10 @@ public class PostServiceImplementation implements PostService {
                         .map(subject -> new PostSubjectResponse(subject.getId(), subject.getName()))
                         .collect(Collectors.toList());
         response.setSubjects(subjects);
-        response.setPostTag(subjects.stream().findFirst().map(PostSubjectResponse::getName).orElse(null));
+        response.setPostTag(subjects.stream()
+                .findFirst()
+                .map(PostSubjectResponse::getName)
+                .orElse(post.isAnnouncement() ? "ANNOUNCEMENT" : null));
 
         if (post.getUser() != null) {
             response.setUserId(post.getUser().getId());
@@ -456,6 +445,37 @@ public class PostServiceImplementation implements PostService {
                          HttpStatus.NOT_FOUND, "Post not found"));
         accessPolicy.requireMutable(post, actorId, isAdmin);
         return post;
+    }
+
+    private Set<Subject> resolveSubjectsFromPostTag(String rawPostTag, Long departmentId, boolean isAnnouncement) {
+        String trimmed = rawPostTag.strip();
+        if ("ANNOUNCEMENT".equalsIgnoreCase(trimmed)) {
+            if (!isAnnouncement) {
+                throw new IllegalArgumentException("post_tag 'ANNOUNCEMENT' is only allowed on announcement posts");
+            }
+            return new HashSet<>();
+        }
+        final long subjectId;
+        try {
+            subjectId = Long.parseLong(trimmed);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(
+                    isAnnouncement
+                            ? "Invalid post_tag: must be a numeric subject ID or ANNOUNCEMENT"
+                            : "Invalid post_tag: must be a numeric subject ID",
+                    ex);
+        }
+        Subject subject = subjectRepository.findById(subjectId)
+                .orElseThrow(() -> new NoSuchElementException("Subject not found with id: " + trimmed));
+
+        boolean belongsToDepartment = subject.getListDepartments().stream()
+                .anyMatch(dept -> dept.getId().equals(departmentId));
+        if (!belongsToDepartment) {
+            throw new IllegalArgumentException("Subject does not belong to the department id " + departmentId);
+        }
+        Set<Subject> subjects = new HashSet<>();
+        subjects.add(subject);
+        return subjects;
     }
 
     private void requireActive(Post post) {

@@ -42,6 +42,10 @@ public class PostSearchRepository {
         if (criteria.authorId() != null) {
             where.append(" AND p.user_id=:author"); parameters.addValue("author", criteria.authorId());
         }
+        if (criteria.isAnnouncement() != null) {
+            where.append(" AND p.is_announcement=:isAnnouncement");
+            parameters.addValue("isAnnouncement", criteria.isAnnouncement());
+        }
         if (criteria.from() != null) { where.append(" AND p.created_at>=:from"); parameters.addValue("from", criteria.from()); }
         if (criteria.to() != null) { where.append(" AND p.created_at<:to"); parameters.addValue("to", criteria.to()); }
         // Only literal, reviewed fragments enter ORDER BY; no user-supplied SQL identifiers.

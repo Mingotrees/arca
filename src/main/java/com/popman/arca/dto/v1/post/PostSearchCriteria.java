@@ -8,7 +8,7 @@ import java.util.Set;
 
 public record PostSearchCriteria(String q, Long subjectId, Long departmentId, Long authorId,
                                  LocalDateTime from, LocalDateTime to, int page, int size,
-                                 String sort, String status) {
+                                 String sort, String status, Boolean isAnnouncement) {
     public PostSearchCriteria {
         q = q == null || q.isBlank() ? null : q.strip();
         if (q != null && q.length() > 200) throw new IllegalArgumentException("q must not exceed 200 characters");

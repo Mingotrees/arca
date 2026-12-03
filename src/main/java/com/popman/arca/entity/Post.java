@@ -43,6 +43,9 @@ public class Post {
     @Column(name = "is_latest_version", nullable = false)
     private Boolean isLatestVersion = true;
 
+    @Column(name = "is_announcement", nullable = false)
+    private boolean isAnnouncement = false;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -177,6 +180,14 @@ public class Post {
 
     public void setIsLatestVersion(Boolean isLatestVersion) {
         this.isLatestVersion = isLatestVersion;
+    }
+
+    public boolean isAnnouncement() {
+        return isAnnouncement;
+    }
+
+    public void setAnnouncement(boolean announcement) {
+        isAnnouncement = announcement;
     }
 
     public LocalDateTime getCreatedAt() {
