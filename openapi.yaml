@@ -603,6 +603,11 @@ paths:
         description: Admin only
         required: false
         schema: {type: string, enum: [APPROVED, PENDING_APPROVAL, REJECTED, SUPERSEDED]}
+      - name: is_announcement
+        in: query
+        description: Optional filter for announcement posts
+        required: false
+        schema: {type: boolean}
       responses:
         "200":
           description: Bounded page of existing PostResponse objects
@@ -1394,6 +1399,12 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/PostCreateResponse"
+        "403":
+          description: Only admins can create announcement posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
   /api/v1/posts/{postId}/approve:
     post:
       tags:
@@ -2676,6 +2687,9 @@ components:
           format: int64
         post_tag:
           type: string
+        is_announcement:
+          type: boolean
+          description: Admin-only flag marking this post as an announcement. Defaults to false.
       required:
       - content
       - department_id
@@ -2952,6 +2966,8 @@ components:
           items:
             $ref: '#/components/schemas/PostLinkResponse'
         is_latest_version:
+          type: boolean
+        is_announcement:
           type: boolean
     PostSubjectResponse:
       type: object

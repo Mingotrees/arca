@@ -27,6 +27,10 @@ public class PostRequest {
     @com.fasterxml.jackson.annotation.JsonProperty("post_tag")
     private String postTag;
 
+    @com.fasterxml.jackson.annotation.JsonProperty("is_announcement")
+    @io.swagger.v3.oas.annotations.media.Schema(description = "Admin-only flag marking this post as an announcement. Defaults to false.")
+    private Boolean isAnnouncement;
+
     @io.swagger.v3.oas.annotations.media.Schema(types = {"array", "null"}, description = "Optional ordered HTTP(S) links, maximum 10. Omitted/null creates no links; canonical duplicates reject the request.")
     @jakarta.validation.constraints.Size(max = 10)
     private java.util.List<PostLinkRequest> links;
@@ -74,5 +78,15 @@ public class PostRequest {
 
     public void setPostTag(String postTag) {
         this.postTag = postTag;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonProperty("is_announcement")
+    public Boolean getIsAnnouncement() {
+        return isAnnouncement;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonProperty("is_announcement")
+    public void setIsAnnouncement(Boolean isAnnouncement) {
+        this.isAnnouncement = isAnnouncement;
     }
 }

@@ -26,7 +26,7 @@ public interface PostService {
 
     List<PostResponse> getAllDepartmentPostV1(Long departmentId);
 
-    PostCreateResponse createPostV1(PostRequest post, Long actorId);
+    PostCreateResponse createPostV1(PostRequest post, Long actorId, boolean isAdmin);
 
     PostUpdateResponse updatePostV1(PostUpdateRequest updateRequest, Long rowId, Long actorId, boolean isAdmin);
 

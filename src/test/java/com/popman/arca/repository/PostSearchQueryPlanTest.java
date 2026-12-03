@@ -95,6 +95,7 @@ class PostSearchQueryPlanTest {
         cases.put("department", criteria(null, null, 2L, null, "newest"));
         cases.put("author", criteria(null, null, null, 2L, "newest"));
         cases.put("subject", criteria(null, 2L, null, null, "newest"));
+        cases.put("announcement", new PostSearchCriteria(null, null, null, null, null, null, 0, 20, "newest", null, true));
         cases.put("fulltext", criteria("quasar", null, null, null, "relevance"));
         cases.put("vote_score", criteria(null, null, null, null, "vote_score"));
         Map<String, JsonNode> plans = new LinkedHashMap<>();
@@ -109,6 +110,7 @@ class PostSearchQueryPlanTest {
         assertTrue(accesses(plans.get("newest")).stream().anyMatch(value -> value.contains("idx_posts_search_created")));
         assertTrue(accesses(plans.get("department")).stream().anyMatch(value -> value.contains("idx_posts_search_department")));
         assertTrue(accesses(plans.get("author")).stream().anyMatch(value -> value.contains("idx_posts_search_author")));
+        assertTrue(accesses(plans.get("announcement")).stream().anyMatch(value -> value.contains("idx_posts_search_announcement")));
         assertTrue(accesses(plans.get("vote_score")).stream().anyMatch(value -> value.contains("uk_votes_post_user")));
         assertEquals(50, repository.search(cases.get("fulltext")).total());
         Files.writeString(Path.of("target/phase-3-query-plans.json"), mapper.writerWithDefaultPrettyPrinter().writeValueAsString(plans));
@@ -150,7 +152,7 @@ class PostSearchQueryPlanTest {
     }
 
     private PostSearchCriteria criteria(String q, Long subject, Long department, Long author, String sort) {
-        return new PostSearchCriteria(q, subject, department, author, null, null, 0, 20, sort, null);
+        return new PostSearchCriteria(q, subject, department, author, null, null, 0, 20, sort, null, null);
     }
 
     @Test

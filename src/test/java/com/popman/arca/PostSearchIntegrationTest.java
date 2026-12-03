@@ -235,6 +235,52 @@ class PostSearchIntegrationTest {
         assertNotNull(meters.find("arca.post.search").tags("status", "401", "outcome", "rejected").timer());
     }
 
+    @Test
+    void announcementFilterAndAdminPostCreationFlow() throws Exception {
+        jdbc.update("INSERT INTO post_identities(id,owner_id) VALUES(19,3),(20,3)");
+        jdbc.update("INSERT INTO posts(id,post_id,version,title,content,status,user_id,department_id,is_latest_version,is_deleted,is_announcement,created_at,updated_at) "
+                + "VALUES(19,19,1,'Campus Notice','Standalone announcement','APPROVED',3,1,true,false,true,'2026-01-05 00:00:00','2026-01-05 00:00:00'),"
+                + "(20,20,1,'Math Notice','Course announcement','APPROVED',3,2,true,false,true,'2026-01-06 00:00:00','2026-01-06 00:00:00')");
+        jdbc.update("INSERT INTO post_tags(post_id,subject_id) VALUES(20,2)");
+
+        JsonNode announcementsOnly = page(get(SEARCH).param("is_announcement", "true"), 2);
+        assertEquals(List.of(20L, 19L), ids(announcementsOnly));
+        assertEquals(true, announcementsOnly.path("content").get(0).path("is_announcement").asBoolean());
+        assertEquals("Math", announcementsOnly.path("content").get(0).path("post_tag").asText());
+        assertEquals(true, announcementsOnly.path("content").get(1).path("is_announcement").asBoolean());
+        assertEquals("ANNOUNCEMENT", announcementsOnly.path("content").get(1).path("post_tag").asText());
+        assertEquals(0, announcementsOnly.path("content").get(1).path("subjects").size());
+
+        JsonNode deptAnnouncements = page(get(SEARCH).param("is_announcement", "true").param("department_id", "1"), 2);
+        assertEquals(List.of(19L), ids(deptAnnouncements));
+
+        JsonNode nonAnnouncements = page(get(SEARCH).param("is_announcement", "false"), 2);
+        assertEquals(List.of(13L, 12L, 11L, 10L), ids(nonAnnouncements));
+        assertEquals(false, nonAnnouncements.path("content").get(0).path("is_announcement").asBoolean());
+
+        // Non-admin cannot create announcement post -> 403
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/posts")
+                        .with(user(principal(2)))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Forbidden\",\"content\":\"Body\",\"department_id\":1,\"is_announcement\":true,\"post_tag\":\"ANNOUNCEMENT\"}"))
+                .andExpect(status().isForbidden());
+
+        // Admin can create standalone announcement post -> 201 and GET returns is_announcement=true, post_tag=ANNOUNCEMENT
+        String createdJson = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/posts")
+                        .with(user(principal(3)))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Admin Notice\",\"content\":\"Body\",\"department_id\":1,\"is_announcement\":true,\"post_tag\":\"ANNOUNCEMENT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long createdId = mapper.readTree(createdJson).path("id").asLong();
+
+        mvc.perform(get("/api/v1/posts/" + createdId).with(user(principal(3))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.is_announcement").value(true))
+                .andExpect(jsonPath("$.post_tag").value("ANNOUNCEMENT"))
+                .andExpect(jsonPath("$.subjects").isEmpty());
+    }
+
     private JsonNode page(MockHttpServletRequestBuilder request, long actor) throws Exception {
         return mapper.readTree(mvc.perform(request.with(user(principal(actor)))).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());

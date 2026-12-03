@@ -225,13 +225,13 @@ class PostDeletionIntegrationTest {
         PostCreateResponse secondResponse;
         try (var executor = Executors.newSingleThreadExecutor()) {
             Future<?> first = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-                firstResponse.set(postService.createPostV1(newPost(), 1L));
+                firstResponse.set(postService.createPostV1(newPost(), 1L, false));
                 firstCreated.countDown();
                 await(releaseFirst);
             }));
             try {
                 assertTrue(firstCreated.await(10, TimeUnit.SECONDS));
-                secondResponse = postService.createPostV1(newPost(), 2L);
+                secondResponse = postService.createPostV1(newPost(), 2L, false);
                 assertNotEquals(firstResponse.get().getPostId(), secondResponse.getPostId(),
                         "Uncommitted creates must not allocate the same logical identity");
             } finally {

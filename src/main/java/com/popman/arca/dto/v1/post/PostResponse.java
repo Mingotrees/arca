@@ -25,6 +25,8 @@ public class PostResponse {
     private String rejectionReason;
     @JsonProperty("is_latest_version")
     private Boolean isLatestVersion;
+    @JsonProperty("is_announcement")
+    private Boolean isAnnouncement = false;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -175,6 +177,16 @@ public class PostResponse {
     @JsonProperty("is_latest_version")
     public void setIsLatestVersion(Boolean latestVersion) {
         isLatestVersion = latestVersion;
+    }
+
+    @JsonProperty("is_announcement")
+    public Boolean getIsAnnouncement() {
+        return isAnnouncement;
+    }
+
+    @JsonProperty("is_announcement")
+    public void setIsAnnouncement(Boolean announcement) {
+        isAnnouncement = announcement;
     }
 
     public LocalDateTime getCreatedAt() {
