@@ -58,4 +58,14 @@ public class SmtpRecoveryEmailSender implements RecoveryEmailSender {
                 + link + "\n\nIf you did not request this, ignore this email. A successful reset signs out refresh sessions.");
         sender.getObject().send(message);
     }
+
+    @Override public void sendVerificationLink(String from, String email, URI link, java.time.Duration ttl) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from); message.setTo(email); message.setSubject("Verify your Arca email address");
+        long hours = ttl.toHours();
+        String expiry = hours >= 1 ? hours + (hours == 1 ? " hour" : " hours") : ttl.toMinutes() + " minutes";
+        message.setText("Welcome to Arca! Confirm your email address within " + expiry + " using this link:\n\n"
+                + link + "\n\nIf you did not create an Arca account, you can safely ignore this email.");
+        sender.getObject().send(message);
+    }
 }

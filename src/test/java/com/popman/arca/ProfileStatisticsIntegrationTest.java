@@ -161,9 +161,9 @@ class ProfileStatisticsIntegrationTest {
     void newUserAndSubjectReceiveUtcMetadataAndIgnoreClientSuppliedTimes() throws Exception {
         java.time.Instant start = java.time.Instant.now().minusSeconds(1);
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(
-                        "{\"email\":\"newperson@example.test\",\"password\":\"NewPassword1!\",\"first_name\":\"New\",\"last_name\":\"Person\",\"created_at\":\"1900-01-01T00:00:00Z\"}"))
+                        "{\"email\":\"newperson@usc.edu.ph\",\"password\":\"NewPassword1!\",\"first_name\":\"New\",\"last_name\":\"Person\",\"created_at\":\"1900-01-01T00:00:00Z\"}"))
                 .andExpect(status().isCreated());
-        long userId = jdbc.queryForObject("SELECT id FROM users WHERE email='newperson@example.test'", Long.class);
+        long userId = jdbc.queryForObject("SELECT id FROM users WHERE email='newperson@usc.edu.ph'", Long.class);
         JsonNode createdUser = read("/api/v1/user/" + userId, 2);
         assertTrue(java.time.Instant.parse(createdUser.path("created_at").asText()).isAfter(start));
         assertEquals(createdUser.path("created_at"), createdUser.path("updated_at"));

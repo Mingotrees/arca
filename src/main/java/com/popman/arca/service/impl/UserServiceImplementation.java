@@ -9,6 +9,8 @@ import com.popman.arca.service.audit.AuditService;
 import static com.popman.arca.service.audit.AuditAction.*;
 import com.popman.arca.service.media.UploadValidator;
 import com.popman.arca.service.media.MediaStorage;
+import com.popman.arca.service.verification.EmailVerificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import jakarta.transaction.Transactional;
@@ -38,16 +40,27 @@ public class UserServiceImplementation implements UserService {
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final AuditService audit;
+  private final EmailVerificationService emailVerification;
   private final UploadValidator uploadValidator = new UploadValidator();
   private final MediaStorage mediaStorage = new MediaStorage();
 
   @Value("${file.upload-dir:uploads}")
   private String uploadDir;
 
+  @Value("${app.auth.allowed-email-domains:usc.edu.ph}")
+  private List<String> allowedEmailDomains = List.of("usc.edu.ph");
+
   public UserServiceImplementation(UserRepository userRepository, PasswordEncoder passwordEncoder, AuditService audit) {
+    this(userRepository, passwordEncoder, audit, null);
+  }
+
+  @Autowired
+  public UserServiceImplementation(UserRepository userRepository, PasswordEncoder passwordEncoder, AuditService audit,
+                                   EmailVerificationService emailVerification) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.audit = audit;
+    this.emailVerification = emailVerification;
   }
 
   @Override
@@ -89,8 +102,12 @@ public class UserServiceImplementation implements UserService {
   @Transactional
   public String createUserV1(User user) {
     try {
-      logger.debug("Creating new user: {}", user.getEmail());
+      logger.debug("Creating new user: {}", user != null ? user.getEmail() : null);
+      if (user != null && user.getEmail() != null) {
+        user.setEmail(user.getEmail().strip().toLowerCase(java.util.Locale.ROOT));
+      }
       validateUser(user);
+      validateAllowedRegistrationDomain(user.getEmail());
       user.setId(null);
 
       if (userRepository.findByEmail(user.getEmail()) != null) {
@@ -102,11 +119,21 @@ public class UserServiceImplementation implements UserService {
       user.setRoles(new HashSet<>(Set.of("ROLE_USER")));
       logger.debug("Assigned ROLE_USER to new user");
 
+      boolean verificationRequired = emailVerification != null && emailVerification.isEnabled();
+      user.setEmailVerifiedAt(verificationRequired
+          ? null
+          : java.time.LocalDateTime.now(java.time.ZoneOffset.UTC));
+
       User savedUser = userRepository.save(user);
+      if (verificationRequired) {
+        emailVerification.issueForNewUser(savedUser);
+      }
       logger.info("User created successfully with ID: {} and roles: {}",
           savedUser.getId(), savedUser.getRoles());
 
-      return "User created successfully with ID: " + savedUser.getId();
+      return verificationRequired
+          ? "Account created. Check your email to verify your account."
+          : "User created successfully with ID: " + savedUser.getId();
     } catch (IllegalArgumentException e) {
       logger.error("Validation error creating user: {}", e.getMessage());
       throw e;
@@ -436,6 +463,21 @@ public class UserServiceImplementation implements UserService {
     } catch (Exception e) {
       logger.error("Unexpected error deleting user {}: {}", userId, e.getMessage());
       throw new RuntimeException("Failed to delete user", e);
+    }
+  }
+
+  private void validateAllowedRegistrationDomain(String email) {
+    if (allowedEmailDomains == null || allowedEmailDomains.isEmpty()) {
+      return;
+    }
+    int at = email.lastIndexOf('@');
+    String domain = at >= 0 ? email.substring(at + 1).toLowerCase(java.util.Locale.ROOT) : "";
+    boolean allowed = allowedEmailDomains.stream()
+        .filter(d -> d != null && !d.isBlank())
+        .map(d -> d.strip().toLowerCase(java.util.Locale.ROOT))
+        .anyMatch(domain::equals);
+    if (!allowed) {
+      throw new IllegalArgumentException("Registration is restricted to @usc.edu.ph email addresses.");
     }
   }
 

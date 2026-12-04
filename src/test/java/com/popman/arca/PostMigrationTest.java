@@ -16,7 +16,7 @@ class PostMigrationTest {
         try (MySQLContainer<?> db = new MySQLContainer<>("mysql:8.4")) {
             db.start();
             Flyway flyway = flyway(db);
-            assertEquals(12, flyway.migrate().migrationsExecuted);
+            assertEquals(13, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             JdbcTemplate jdbc = jdbc(db);
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM posts", Integer.class));
@@ -49,7 +49,7 @@ class PostMigrationTest {
             assertThrows(Exception.class, () -> flyway(db).migrate());
             Flyway baseline = flyway(db);
             baseline.baseline();
-            assertEquals(11, baseline.migrate().migrationsExecuted);
+            assertEquals(12, baseline.migrate().migrationsExecuted);
             assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM posts WHERE post_id=7 "
                     + "AND is_deleted=false AND is_announcement=false AND deleted_at IS NULL AND deleted_by IS NULL", Integer.class));
             assertEquals(1L, jdbc.queryForObject("SELECT owner_id FROM post_identities WHERE id=7", Long.class));
@@ -269,11 +269,12 @@ class PostMigrationTest {
             jdbc.update("INSERT INTO posts(id,post_id,version,title,content,status,user_id,department_id,is_latest_version,created_at,updated_at) VALUES(1,1,1,'Old','Body','APPROVED',1,1,true,'2026-01-01','2026-01-01')");
             jdbc.update("INSERT INTO votes(post_id,user_id,vote_type) VALUES(1,1,'UPVOTE')");
             var before = jdbc.queryForMap("SELECT * FROM votes");
-            assertEquals(2, flyway(db).migrate().migrationsExecuted);
+            assertEquals(3, flyway(db).migrate().migrationsExecuted);
             var after = jdbc.queryForMap("SELECT * FROM votes"); assertNull(after.remove("changed_at")); assertEquals(before, after);
             assertNull(jdbc.queryForObject("SELECT approved_at FROM posts", java.time.LocalDateTime.class));
             assertEquals(false, jdbc.queryForObject("SELECT is_announcement FROM posts WHERE id=1", Boolean.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM announcements", Integer.class));
+            assertNotNull(jdbc.queryForObject("SELECT email_verified_at FROM users WHERE id=1", java.time.LocalDateTime.class));
             assertEquals(0, flyway(db).migrate().migrationsExecuted);
         }
     }

@@ -1,5 +1,6 @@
 package com.popman.arca.service;
 
+import com.popman.arca.config.EmailVerificationProperties;
 import com.popman.arca.dto.v1.auth.AuthResponse;
 import com.popman.arca.repository.RefreshTokenRepository;
 import com.popman.arca.repository.UserRepository;
@@ -18,12 +19,15 @@ public class AuthSessionService {
     private final AuthenticationManager authentication;
     private final BannedEmailService banned;
     private final com.popman.arca.service.audit.AuditService audit;
+    private final EmailVerificationProperties emailVerification;
     public AuthSessionService(UserRepository users, RefreshTokenRepository sessions, RefreshTokenService refresh,
                               JWTService jwt, AuthenticationManager authentication, BannedEmailService banned,
-                              com.popman.arca.service.audit.AuditService audit) {
+                              com.popman.arca.service.audit.AuditService audit,
+                              EmailVerificationProperties emailVerification) {
         this.users = users; this.sessions = sessions; this.refresh = refresh; this.jwt = jwt;
         this.authentication = authentication; this.banned = banned;
         this.audit = audit;
+        this.emailVerification = emailVerification;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -32,6 +36,9 @@ public class AuthSessionService {
         if (banned.isBannedV1(email)) throw new BannedAccountException("Login blocked: email is banned");
         var result = authentication.authenticate(new UsernamePasswordAuthenticationToken(email, password));
         if (user == null || !result.isAuthenticated()) throw new BadCredentialsException("Invalid email or password");
+        if (emailVerification.enabled() && !user.isEmailVerified()) {
+            throw new UnverifiedEmailException("Please verify your email address before signing in.");
+        }
         var session = refresh.createRefreshToken(user.getEmail());
         audit.success(com.popman.arca.service.audit.AuditAction.LOGIN, user.getId(), user.getId());
         return new AuthResponse(jwt.generateToken(user.getEmail()), session.getToken(), user.getEmail());
@@ -54,6 +61,9 @@ public class AuthSessionService {
 
     public static class BannedAccountException extends RuntimeException {
         public BannedAccountException(String message) { super(message); }
+    }
+    public static class UnverifiedEmailException extends RuntimeException {
+        public UnverifiedEmailException(String message) { super(message); }
     }
     public static class InvalidRefreshTokenException extends RuntimeException {
         public InvalidRefreshTokenException(String message) { super(message); }

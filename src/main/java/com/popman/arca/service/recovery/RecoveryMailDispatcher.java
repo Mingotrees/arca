@@ -25,6 +25,28 @@ public class RecoveryMailDispatcher {
         });
     }
 
+    public void afterCommitVerification(String from, String email, URI link, java.time.Duration ttl) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { enqueueVerification(from, email, link, ttl); }
+        });
+    }
+
+    private void enqueueVerification(String from, String email, URI link, java.time.Duration ttl) {
+        try {
+            executor.execute(() -> {
+                String outcome = "success";
+                try { sender.sendVerificationLink(from, email, link, ttl); }
+                catch (RuntimeException ex) {
+                    outcome = "failed";
+                    LoggerFactory.getLogger(RecoveryMailDispatcher.class).warn("email_verification_delivery outcome=failed");
+                } finally { meters.counter("arca.auth.verification.delivery", "outcome", outcome).increment(); }
+            });
+        } catch (RejectedExecutionException ex) {
+            LoggerFactory.getLogger(RecoveryMailDispatcher.class).warn("email_verification_delivery outcome=queue_full");
+            meters.counter("arca.auth.verification.delivery", "outcome", "queue_full").increment();
+        }
+    }
+
     private void enqueue(String email, URI link) {
         try {
             executor.execute(() -> {

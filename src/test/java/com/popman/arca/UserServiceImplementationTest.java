@@ -45,7 +45,7 @@ class UserServiceImplementationTest {
 
     @Test
     void normalUserCreationAlwaysHasExactlyUserRole() {
-        User user = user("person@example.com", "RawPassword1");
+        User user = user("person@usc.edu.ph", "RawPassword1");
         user.setRoles(Set.of("ROLE_ADMIN", "ROLE_USER"));
 
         when(userRepository.findByEmail(user.getEmail())).thenReturn(null);
