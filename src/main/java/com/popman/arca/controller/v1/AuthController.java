@@ -74,6 +74,8 @@ public class AuthController {
             return ResponseEntity.ok(sessions.login(loginRequest.getEmail(), loginRequest.getPassword()));
         } catch (AuthSessionService.BannedAccountException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
+        } catch (AuthSessionService.UnverifiedEmailException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage(), "EMAIL_NOT_VERIFIED"));
         } catch (BadCredentialsException e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(new ErrorResponse("Invalid email or password"));
@@ -117,14 +119,22 @@ public class AuthController {
         }
     }
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private static class ErrorResponse {
-        private String error;
+        private final String error;
+        private final String code;
 
         public ErrorResponse(String error) {
+            this(error, null);
+        }
+
+        public ErrorResponse(String error, String code) {
             this.error = error;
+            this.code = code;
         }
 
         public String getError() { return error; }
+        public String getCode() { return code; }
     }
 
 }

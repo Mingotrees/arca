@@ -63,7 +63,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/readyz").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh",
-                    "/api/v1/auth/logout", "/api/v1/auth/password-recovery", "/api/v1/auth/password-reset").permitAll()
+                    "/api/v1/auth/logout", "/api/v1/auth/password-recovery", "/api/v1/auth/password-reset",
+                    "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification").permitAll()
             .requestMatchers("/actuator/**").hasAuthority("ROLE_ADMIN")
             .requestMatchers(HttpMethod.GET, "/api/v1/user/*/profile-picture", "/api/v1/user/*/cover-picture").permitAll()
             .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_ADMIN")

@@ -53,6 +53,15 @@ public class User {
     private LocalDateTime deletedAt;
 
     @JsonIgnore
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
+
+    public LocalDateTime getEmailVerifiedAt() { return emailVerifiedAt; }
+    public void setEmailVerifiedAt(LocalDateTime emailVerifiedAt) { this.emailVerifiedAt = emailVerifiedAt; }
+    @JsonIgnore
+    public boolean isEmailVerified() { return emailVerifiedAt != null; }
+
+    @JsonIgnore
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

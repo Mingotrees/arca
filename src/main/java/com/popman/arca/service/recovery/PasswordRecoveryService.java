@@ -22,6 +22,7 @@ public class PasswordRecoveryService {
     private final PasswordRecoveryProperties settings;
     private final UserRepository users;
     private final PasswordResetTokenRepository tokens;
+    private final EmailVerificationTokenRepository verificationTokens;
     private final BannedEmailService banned;
     private final PasswordEncoder passwords;
     private final RecoveryRateLimiter rates;
@@ -31,9 +32,11 @@ public class PasswordRecoveryService {
     private final com.popman.arca.service.audit.AuditService audit;
 
     public PasswordRecoveryService(PasswordRecoveryProperties settings, UserRepository users, PasswordResetTokenRepository tokens,
+            EmailVerificationTokenRepository verificationTokens,
             BannedEmailService banned, PasswordEncoder passwords, RecoveryRateLimiter rates, RecoveryMailDispatcher mail,
             Clock clock, PlatformTransactionManager manager, com.popman.arca.service.audit.AuditService audit) {
-        this.settings = settings; this.users = users; this.tokens = tokens; this.banned = banned;
+        this.settings = settings; this.users = users; this.tokens = tokens; this.verificationTokens = verificationTokens;
+        this.banned = banned;
         this.passwords = passwords; this.rates = rates; this.mail = mail; this.clock = clock;
         this.audit = audit;
         transaction = new TransactionTemplate(manager); transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -73,7 +76,12 @@ public class PasswordRecoveryService {
             LocalDateTime now = now();
             if (!token.usableAt(now) || banned.isBannedV1(user.getEmail())) throw invalidToken();
             if (!tokens.consume(hash, now)) throw invalidToken();
-            user.setPassword(passwords.encode(password)); users.saveAndFlush(user);
+            user.setPassword(passwords.encode(password));
+            if (!user.isEmailVerified()) {
+                user.setEmailVerifiedAt(now);
+                verificationTokens.revokeUnused(user.getId(), now);
+            }
+            users.saveAndFlush(user);
             tokens.revokeUnused(user.getId(), now);
             tokens.deleteRefreshSessions(user.getId());
             audit.success(com.popman.arca.service.audit.AuditAction.PASSWORD_RESET, user.getId(), user.getId());
